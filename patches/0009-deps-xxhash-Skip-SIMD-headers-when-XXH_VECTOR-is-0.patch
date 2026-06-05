@@ -1,0 +1,38 @@
+From 487fadb89817ae7f46994ce713870cf703fa09ac Mon Sep 17 00:00:00 2001
+From: Radu Andrei Tudorica <raduandreitudorica3@gmail.com>
+Date: Mon, 14 Dec 2026 07:48:39 +0200
+Subject: [PATCH] deps/xxhash: Skip SIMD headers when XXH_VECTOR=0
+
+xxhash.h eagerly includes <emmintrin.h>, <immintrin.h>, or <arm_neon.h>
+even when XXH_VECTOR is explicitly set to 0 (XXH_SCALAR) on the
+compiler command line. Guard those includes so -DXXH_VECTOR=0 builds
+without pulling in compiler-private intrinsic headers under -nostdinc.
+
+Signed-off-by: Radu Andrei Tudorica <raduandreitudorica3@gmail.com>
+---
+ deps/xxhash/xxhash.h | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/deps/xxhash/xxhash.h b/deps/xxhash/xxhash.h
+index 1b97545..6800a04 100644
+--- a/deps/xxhash/xxhash.h
++++ b/deps/xxhash/xxhash.h
+@@ -3853,6 +3853,7 @@ XXH_PUBLIC_API XXH64_hash_t XXH64_hashFromCanonical(XXH_NOESCAPE const XXH64_can
+ #  endif
+ #endif
+
++#if !defined(XXH_VECTOR) || (XXH_VECTOR != 0)
+ #if defined(__GNUC__) || defined(__clang__)
+ #  if defined(__ARM_FEATURE_SVE)
+ #    include <arm_sve.h>
+@@ -3881,6 +3882,7 @@ XXH_PUBLIC_API XXH64_hash_t XXH64_hashFromCanonical(XXH_NOESCAPE const XXH64_can
+ #if defined(_MSC_VER)
+ #  include <intrin.h>
+ #endif
++#endif /* !defined(XXH_VECTOR) || (XXH_VECTOR != 0) */
+
+ /*
+  * One goal of XXH3 is to make it fast on both 32-bit and 64-bit, while
+--
+2.53.0
+

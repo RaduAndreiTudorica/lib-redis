@@ -1,0 +1,105 @@
+From 3b9f988457fa5e1ed7bd03d79e81b431884fcd99 Mon Sep 17 00:00:00 2001
+From: Radu Andrei Tudorica <raduandreitudorica3@gmail.com>
+Date: Mon, 14 Dec 2026 07:48:39 +0200
+Subject: [PATCH] src/lzf_c.c: Allocate hash table on the heap
+
+With HLOG=16 and LZF_USE_OFFSETS=0, LZF_STATE is an array of 65536
+pointers (512 KiB on 64-bit). Allocating it on the stack in
+lzf_compress() overflows Unikraft's default 64 KiB thread stack during
+SAVE / rdbSaveLzfBlob() on dense inputs (such as a populated HyperLogLog),
+corrupting adjacent heap/VFS state and causing rename() failures or
+assertions.
+
+Allocate the hash table on the heap instead when LZF_STATE_ARG is 0
+and free it on all return paths.
+
+Signed-off-by: Radu Andrei Tudorica <raduandreitudorica3@gmail.com>
+---
+ src/lzf_c.c | 28 ++++++++++++++++++++++------
+ 1 file changed, 22 insertions(+), 6 deletions(-)
+
+diff --git a/src/lzf_c.c b/src/lzf_c.c
+index 9f858a2..2594134 100644
+--- a/src/lzf_c.c
++++ b/src/lzf_c.c
+@@ -35,6 +35,9 @@
+  */
+
+ #include "lzfP.h"
++#if !LZF_STATE_ARG
++# include <stdlib.h>
++#endif
+
+ #define HSIZE (1 << (HLOG))
+
+@@ -121,8 +124,9 @@ lzf_compress (const void *const in_data, size_t in_len,
+               )
+ {
+ #if !LZF_STATE_ARG
+-  LZF_STATE htab;
++  LZF_HSLOT *htab;
+ #endif
++  size_t res = 0;
+   const u8 *ip = (const u8 *)in_data;
+         u8 *op = (u8 *)out_data;
+   const u8 *in_end  = ip + in_len;
+@@ -147,8 +151,14 @@ lzf_compress (const void *const in_data, size_t in_len,
+   if (!in_len || !out_len)
+     return 0;
+
++#if !LZF_STATE_ARG
++  htab = malloc (sizeof (LZF_STATE));
++  if (!htab)
++    return 0;
++#endif
++
+ #if INIT_HTAB
+-  memset (htab, 0, sizeof (htab));
++  memset (htab, 0, sizeof (LZF_STATE));
+ #endif
+
+   lit = 0; op++; /* start run */
+@@ -184,7 +194,7 @@ lzf_compress (const void *const in_data, size_t in_len,
+
+           if (expect_false (op + 3 + 1 >= out_end)) /* first a faster conservative test */
+             if (op - !lit + 3 + 1 >= out_end) /* second the exact but rare test */
+-              return 0;
++              goto out;
+
+           op [- lit - 1] = lit - 1; /* stop run */
+           op -= !lit; /* undo run if length is zero */
+@@ -275,7 +285,7 @@ lzf_compress (const void *const in_data, size_t in_len,
+         {
+           /* one more literal byte we must copy */
+           if (expect_false (op >= out_end))
+-            return 0;
++            goto out;
+
+           lit++; *op++ = *ip++;
+
+@@ -288,7 +298,7 @@ lzf_compress (const void *const in_data, size_t in_len,
+     }
+
+   if (op + 3 > out_end) /* at most 3 bytes can be missing here */
+-    return 0;
++    goto out;
+
+   while (ip < in_end)
+     {
+@@ -304,6 +314,12 @@ lzf_compress (const void *const in_data, size_t in_len,
+   op [- lit - 1] = lit - 1; /* end run */
+   op -= !lit; /* undo run if length is zero */
+
+-  return op - (u8 *)out_data;
++  res = op - (u8 *)out_data;
++
++out:
++#if !LZF_STATE_ARG
++  free (htab);
++#endif
++  return res;
+ }
+
+--
+2.53.0
+

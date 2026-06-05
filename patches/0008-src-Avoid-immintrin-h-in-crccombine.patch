@@ -1,0 +1,46 @@
+From b987485461fe2c8eef43d4cb6009f097f6cff59c Mon Sep 17 00:00:00 2001
+From: Radu Andrei Tudorica <raduandreitudorica3@gmail.com>
+Date: Mon, 14 Dec 2026 07:55:16 +0200
+Subject: [PATCH] src: Avoid <immintrin.h> in crccombine.c
+
+Unikraft's arch/x86/x86_64/Makefile.uk defines -D__X86_64__ in ARCHFLAGS,
+so crccombine.c enters the __X86_64__ guard and includes <immintrin.h>,
+which fails under -nostdinc. Use the existing portable C
+gf2_matrix_times_switch() fallback instead so no intrinsic headers are
+needed.
+
+Signed-off-by: Radu Andrei Tudorica <raduandreitudorica3@gmail.com>
+---
+ src/crccombine.c | 9 +++++----
+ 1 file changed, 5 insertions(+), 4 deletions(-)
+
+diff --git a/src/crccombine.c b/src/crccombine.c
+index 20add37..dd6e5cc 100644
+--- a/src/crccombine.c
++++ b/src/crccombine.c
+@@ -1,9 +1,10 @@
+ #include <stdint.h>
+ #include <stdio.h>
+ #include <strings.h>
+-#if defined(__i386__) || defined(__X86_64__)
+-#include <immintrin.h>
+-#endif
++/* UNIKRAFT: use the portable C implementation below so <immintrin.h>
++ * from the compiler private include directory is not required under
++ * -nostdinc.
++ */
+ #include "crccombine.h"
+
+ /* Copyright (C) 2013 Mark Adler
+@@ -40,7 +41,7 @@
+
+ #define STATIC_ASSERT(VVV) do {int test = 1 / (VVV);test++;} while (0)
+
+-#if !((defined(__i386__) || defined(__X86_64__)))
++#if 1
+
+ /* This cuts 40% of the time vs bit-by-bit. */
+
+--
+2.53.0
+

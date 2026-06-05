@@ -54,6 +54,7 @@ config LIBREDIS_CLIENT
 	select LIBREDIS_COMMON
 	select LIBREDIS_HISTOGRAM
 	select LIBREDIS_HIREDIS
+	select LIBREDIS_LUA
 	help
 		Build the Redis client library.
 

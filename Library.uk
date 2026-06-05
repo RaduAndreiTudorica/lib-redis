@@ -2,5 +2,5 @@ name        := "redis"
 description := "An open source, in-memory data structure store, used as a database, cache, and message broker."
 gitrepo     := "https://github.com/redis/redis.git"
 homepage    := "https://redis.io"
-license     := "BSD-3-Clause"
-version     := 5.0.6 sha256:36c38ab5052facbbaac25bc823637d50b6b71926d1df123472903a818304e9ef https://github.com/redis/redis/archive/5.0.6.tar.gz
+license     := "RSALv2 OR SSPL-1.0 OR AGPL-3.0-only"
+version     := 8.8.6 sha256:fb917ac532b3d50a688f1b2f7adb1821d506d81b94b7b6b5d925a17b338290d8 https://github.com/redis/redis/archive/8.8.6.tar.gz

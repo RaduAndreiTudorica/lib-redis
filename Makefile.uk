@@ -42,13 +42,15 @@ $(eval $(call addlib_s,libredis,$(CONFIG_LIBREDIS)))
 $(eval $(call addlib_s,libredis_lua,$(CONFIG_LIBREDIS_LUA)))
 $(eval $(call addlib_s,libredis_hiredis,$(CONFIG_LIBREDIS_HIREDIS)))
 $(eval $(call addlib_s,libredis_histogram,$(CONFIG_LIBREDIS_HISTOGRAM)))
+$(eval $(call addlib_s,libredis_tre,$(CONFIG_LIBREDIS)))
+$(eval $(call addlib_s,libredis_client,$(CONFIG_LIBREDIS_CLIENT)))
 $(eval $(call addlib_s,libredis_common,$(CONFIG_LIBREDIS)))
 
 ################################################################################
 # Sources
 ################################################################################
-LIBREDIS_VERSION=7.0.11
-LIBREDIS_URL=https://github.com/redis/redis/archive/$(LIBREDIS_VERSION).zip
+LIBREDIS_VERSION=8.8.6
+LIBREDIS_URL=https://github.com/redis/redis/archive/$(LIBREDIS_VERSION).tar.gz
 LIBREDIS_BASENAME=redis-$(LIBREDIS_VERSION)
 LIBREDIS_PATCHDIR=$(LIBREDIS_BASE)/patches
 $(eval $(call fetch,libredis,$(LIBREDIS_URL)))
@@ -60,15 +62,20 @@ $(eval $(call patch,libredis,$(LIBREDIS_PATCHDIR),$(LIBREDIS_BASENAME)))
 LIBREDIS_SRC  = $(LIBREDIS_ORIGIN)/$(LIBREDIS_BASENAME)/src
 LIBREDIS_DEPS = $(LIBREDIS_ORIGIN)/$(LIBREDIS_BASENAME)/deps
 
+$(LIBREDIS_SRC)/release.h: $(BUILD_DIR)/libredis/.patched
+	cd $(LIBREDIS_SRC) && sh mkreleasehdr.sh
+
+UK_PREPARE-y += $(LIBREDIS_SRC)/release.h
+
 ################################################################################
 # Library includes
 ################################################################################
-CINCLUDES-y   += -I$(LIBREDIS_BASE)/include
-CXXINCLUDES-y += -I$(LIBREDIS_BASE)/include
-
 LIBREDIS_CINCLUDES-$(CONFIG_LIBREDIS_HIREDIS) += -I$(LIBREDIS_DEPS)/hiredis
 LIBREDIS_CINCLUDES-$(CONFIG_LIBREDIS_HISTOGRAM) += -I$(LIBREDIS_DEPS)/hdr_histogram
 LIBREDIS_CINCLUDES-$(CONFIG_LIBREDIS_LUA) += -I$(LIBREDIS_DEPS)/lua/src
+LIBREDIS_CINCLUDES-y += -I$(LIBREDIS_SRC)
+LIBREDIS_CINCLUDES-y += -I$(LIBREDIS_DEPS)/fpconv
+LIBREDIS_CINCLUDES-y += -I$(LIBREDIS_DEPS)/xxhash
 
 ################################################################################
 # Flags
@@ -76,7 +83,8 @@ LIBREDIS_CINCLUDES-$(CONFIG_LIBREDIS_LUA) += -I$(LIBREDIS_DEPS)/lua/src
 # Suppress some warnings to make the build process look neater
 LIBREDIS_FLAGS_SUPPRESS = -Wno-unused-parameter -Wno-unused-variable \
 	-Wno-unused-value -Wno-implicit-fallthrough -Wno-char-subscripts \
-	-Wno-misleading-indentation -D__STDC_NO_ATOMICS__
+	-Wno-misleading-indentation -D__STDC_NO_ATOMICS__ \
+	-DXXH_VECTOR=0
 LIBREDIS_CFLAGS-y += $(LIBREDIS_FLAGS_SUPPRESS)
 
 ################################################################################
@@ -249,10 +257,74 @@ LIBREDIS_SERVER_FLAGS-y += -Dmain=redis_server_main
 ################################################################################
 # Redis client
 ################################################################################
-LIBREDIS_CINCLUDES-$(CONFIG_LIBREDIS_CLIENT) += -I$(LIBREDIS_DEPS)/linenoise
+LIBREDIS_CLIENT_CFLAGS-y += $(LIBREDIS_CFLAGS-y)
+LIBREDIS_CLIENT_CINCLUDES-y += $(LIBREDIS_CINCLUDES-y)
+LIBREDIS_CLIENT_CINCLUDES-y += -I$(LIBREDIS_DEPS)/linenoise
 
-LIBREDIS_SRCS-$(CONFIG_LIBREDIS_CLIENT) += $(LIBREDIS_SRC)/cli_common.c
-LIBREDIS_SRCS-$(CONFIG_LIBREDIS_CLIENT) += $(LIBREDIS_DEPS)/linenoise/linenoise.c
-LIBREDIS_SRCS-$(CONFIG_LIBREDIS_CLIENT) += $(LIBREDIS_SRC)/redis-cli.c
+LIBREDIS_CLIENT_EXPORTS-y += $(LIBREDIS_BASE)/client_exportsyms.uk
 
-LIBREDIS_REDIS-CLI_FLAGS-y += -Dmain=redis_client_main
+LIBREDIS_CLIENT_SRCS-y += $(LIBREDIS_SRC)/cli_commands.c
+LIBREDIS_CLIENT_SRCS-y += $(LIBREDIS_SRC)/cli_common.c
+LIBREDIS_CLIENT_SRCS-y += $(LIBREDIS_DEPS)/linenoise/linenoise.c
+LIBREDIS_CLIENT_SRCS-y += $(LIBREDIS_SRC)/redis-cli.c
+
+LIBREDIS_CLIENT_REDIS-CLI_FLAGS-y += -Dmain=redis_client_main
+
+################################################################################
+# Redis 8 new source files
+################################################################################
+LIBREDIS_SRCS-y += $(LIBREDIS_SRC)/chk.c
+LIBREDIS_SRCS-y += $(LIBREDIS_SRC)/cluster_asm.c
+LIBREDIS_SRCS-y += $(LIBREDIS_SRC)/cluster_legacy.c
+LIBREDIS_SRCS-y += $(LIBREDIS_SRC)/cluster_slot_stats.c
+LIBREDIS_SRCS-y += $(LIBREDIS_SRC)/crccombine.c
+LIBREDIS_SRCS-y += $(LIBREDIS_SRC)/ebuckets.c
+LIBREDIS_SRCS-y += $(LIBREDIS_SRC)/entry.c
+LIBREDIS_SRCS-y += $(LIBREDIS_SRC)/estore.c
+LIBREDIS_SRCS-y += $(LIBREDIS_SRC)/eventnotifier.c
+LIBREDIS_SRCS-y += $(LIBREDIS_SRC)/fast_float_strtod.c
+LIBREDIS_SRCS-y += $(LIBREDIS_SRC)/fwtree.c
+LIBREDIS_SRCS-y += $(LIBREDIS_SRC)/gcra.c
+LIBREDIS_SRCS-y += $(LIBREDIS_SRC)/hotkeys.c
+LIBREDIS_SRCS-y += $(LIBREDIS_SRC)/iothread.c
+LIBREDIS_SRCS-y += $(LIBREDIS_SRC)/keymeta.c
+LIBREDIS_SRCS-y += $(LIBREDIS_SRC)/kvstore.c
+LIBREDIS_SRCS-y += $(LIBREDIS_SRC)/logreqres.c
+LIBREDIS_SRCS-y += $(LIBREDIS_SRC)/lolwut8.c
+LIBREDIS_SRCS-y += $(LIBREDIS_SRC)/memory_prefetch.c
+LIBREDIS_SRCS-y += $(LIBREDIS_SRC)/mstr.c
+LIBREDIS_SRCS-y += $(LIBREDIS_SRC)/socket.c
+LIBREDIS_SRCS-y += $(LIBREDIS_SRC)/sparsearray.c
+LIBREDIS_SRCS-y += $(LIBREDIS_SRC)/strl.c
+LIBREDIS_SRCS-y += $(LIBREDIS_SRC)/t_array.c
+LIBREDIS_SRCS-y += $(LIBREDIS_SRC)/threads_mngr.c
+LIBREDIS_SRCS-y += $(LIBREDIS_SRC)/unix.c
+LIBREDIS_SRCS-y += $(LIBREDIS_SRC)/vector.c
+
+################################################################################
+# Redis 8 deps (fpconv, tre, xxhash)
+################################################################################
+LIBREDIS_SRCS-y += $(LIBREDIS_DEPS)/fpconv/fpconv_dtoa.c
+LIBREDIS_SRCS-y += $(LIBREDIS_DEPS)/xxhash/xxhash.c
+LIBREDIS_SRCS-$(CONFIG_ARCH_X86_64) += $(LIBREDIS_BASE)/compat/popcountdi2.c
+
+################################################################################
+# Redis internal TRE
+################################################################################
+LIBREDIS_TRE_CFLAGS-y += $(LIBREDIS_CFLAGS-y) -DTRE_REGEX_T_FIELD=value
+LIBREDIS_TRE_CINCLUDES-y += -I$(LIBREDIS_DEPS)/tre/local_includes
+LIBREDIS_TRE_CINCLUDES-y += -I$(LIBREDIS_DEPS)/tre/lib
+
+LIBREDIS_TRE_SRCS-y += $(LIBREDIS_DEPS)/tre/lib/regcomp.c
+LIBREDIS_TRE_SRCS-y += $(LIBREDIS_DEPS)/tre/lib/regerror.c
+LIBREDIS_TRE_SRCS-y += $(LIBREDIS_DEPS)/tre/lib/regexec.c
+LIBREDIS_TRE_SRCS-y += $(LIBREDIS_DEPS)/tre/lib/tre-ast.c
+LIBREDIS_TRE_SRCS-y += $(LIBREDIS_DEPS)/tre/lib/tre-compile.c
+LIBREDIS_TRE_SRCS-y += $(LIBREDIS_DEPS)/tre/lib/tre-filter.c
+LIBREDIS_TRE_SRCS-y += $(LIBREDIS_DEPS)/tre/lib/tre-match-backtrack.c
+LIBREDIS_TRE_SRCS-y += $(LIBREDIS_DEPS)/tre/lib/tre-match-parallel.c
+LIBREDIS_TRE_SRCS-y += $(LIBREDIS_DEPS)/tre/lib/tre-mem.c
+LIBREDIS_TRE_SRCS-y += $(LIBREDIS_DEPS)/tre/lib/tre-parse.c
+LIBREDIS_TRE_SRCS-y += $(LIBREDIS_DEPS)/tre/lib/tre-stack.c
+LIBREDIS_TRE_SRCS-y += $(LIBREDIS_DEPS)/tre/lib/xmalloc.c
+

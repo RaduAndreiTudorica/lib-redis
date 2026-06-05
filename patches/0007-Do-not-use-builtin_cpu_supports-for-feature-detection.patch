@@ -1,0 +1,70 @@
+From 5ab70f7b5adb2bf80b9481523f252af1a0eb8a99 Mon Sep 17 00:00:00 2001
+From: Radu Andrei Tudorica <raduandreitudorica3@gmail.com>
+Date: Mon, 14 Dec 2026 07:48:39 +0200
+Subject: [PATCH] Do not use __builtin_cpu_supports() for feature detection
+
+bitops.c and hyperloglog.c call __builtin_cpu_supports() when HAVE_POPCNT,
+HAVE_AVX2 or HAVE_AVX512 are defined, which pulls in __cpu_model from
+libgcc and includes <immintrin.h>. Similarly, HAVE_AARCH64_NEON includes
+<arm_neon.h> from the compiler private include directory, which is not
+available under -nostdinc.
+
+Leave all four macros undefined so that the existing generic
+implementations are used instead without pulling in compiler-private
+intrinsic headers or libgcc symbols.
+
+Signed-off-by: Radu Andrei Tudorica <raduandreitudorica3@gmail.com>
+---
+ src/config.h | 15 +++++++++++----
+ 1 file changed, 11 insertions(+), 4 deletions(-)
+
+diff --git a/src/config.h b/src/config.h
+index beb6bc8..4b54fd2 100644
+--- a/src/config.h
++++ b/src/config.h
+@@ -350,7 +350,10 @@ void setcpuaffinity(const char *cpulist);
+
+ #if defined(__x86_64__) && ((defined(__GNUC__) && __GNUC__ > 5) || (defined(__clang__)))
+     #if defined(__has_attribute) && __has_attribute(target)
+-        #define HAVE_POPCNT
++        /* UNIKRAFT: __builtin_cpu_supports() requires __cpu_model from
++         * libgcc, which is not linked on x86_64. Leave HAVE_POPCNT
++         * undefined so that the software popcount is used.
++         */
+         #define ATTRIBUTE_TARGET_POPCNT __attribute__((target("popcnt")))
+     #else
+         #define ATTRIBUTE_TARGET_POPCNT
+@@ -362,7 +365,9 @@ void setcpuaffinity(const char *cpulist);
+ /* Check if we can compile AVX2 code */
+ #if defined (__x86_64__) && ((defined(__GNUC__) && __GNUC__ >= 5) || (defined(__clang__) && __clang_major__ >= 4))
+ #if defined(__has_attribute) && __has_attribute(target)
+-#define HAVE_AVX2
++/* UNIKRAFT: leave HAVE_AVX2 undefined so that the generic HyperLogLog
++ * and bitops paths are used without pulling in <immintrin.h>.
++ */
+ #define ATTRIBUTE_TARGET_AVX2 __attribute__((target("avx2")))
+ #define ATTRIBUTE_TARGET_AVX2_POPCOUNT __attribute__((target("avx2,popcnt")))
+ #endif
+@@ -371,7 +376,7 @@ void setcpuaffinity(const char *cpulist);
+ /* Check if we can compile AVX512 code */
+ #if defined (__x86_64__) && ((defined(__GNUC__) && __GNUC__ >= 5) || (defined(__clang__) && __clang_major__ >= 4))
+ #if defined(__has_attribute) && __has_attribute(target)
+-#define HAVE_AVX512
++/* UNIKRAFT: leave HAVE_AVX512 undefined so <immintrin.h> is not required. */
+ #define ATTRIBUTE_TARGET_AVX512 __attribute__((target("avx512f")))
+ #define ATTRIBUTE_TARGET_AVX512_POPCOUNT __attribute__((target("avx512f,avx512vpopcntdq")))
+ #endif
+@@ -380,7 +385,9 @@ void setcpuaffinity(const char *cpulist);
+ /* Check for AArch64 (ARM v8) specific optimizations */
+ #if defined(__aarch64__) && ((defined(__GNUC__) && __GNUC__ >= 5) || defined(__clang__))
+ #if defined(__has_attribute) && __has_attribute(target)
+-#define HAVE_AARCH64_NEON
++/* UNIKRAFT: leave HAVE_AARCH64_NEON undefined so <arm_neon.h> from the
++ * compiler private include directory is not required under -nostdinc.
++ */
+ #endif
+ #endif
+
+--
+2.53.0
+
